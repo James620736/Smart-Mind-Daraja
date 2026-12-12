@@ -44,15 +44,23 @@ export async function POST(req: NextRequest) {
       }, { status: 400 });
     }
 
-    const key = process.env.DARAJA_CONSUMER_KEY!;
-    const secret = process.env.DARAJA_CONSUMER_SECRET!;
-    const shortcode = process.env.DARAJA_SHORTCODE!;
-    const passkey = process.env.DARAJA_PASSKEY!;
-    const base = "https://sandbox.safaricom.co.ke";
+    const key = process.env.DARAJA_CONSUMER_KEY?.trim();
+const secret = process.env.DARAJA_CONSUMER_SECRET?.trim();
+const shortcode = process.env.DARAJA_SHORTCODE?.trim();
+const passkey = process.env.DARAJA_PASSKEY?.trim();
 
-    if (!key || !secret || !shortcode || !passkey) {
-      throw new Error("Daraja configuration missing");
-    }
+const missing = [
+  !key && "DARAJA_CONSUMER_KEY",
+  !secret && "DARAJA_CONSUMER_SECRET",
+  !shortcode && "DARAJA_SHORTCODE",
+  !passkey && "DARAJA_PASSKEY"
+].filter(Boolean);
+
+if (missing.length > 0) {
+  throw new Error(`Missing variables: ${missing.join(", ")}`);
+}
+
+const base = "https://sandbox.safaricom.co.ke";
 
     const credentials = Buffer.from(`${key}:${secret}`).toString("base64");
 
