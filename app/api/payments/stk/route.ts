@@ -1,0 +1,136 @@
+
+import { NextRequest, NextResponse } from "next/server";
+import { createClient } from "@supabase/supabase-js";
+
+export const runtime = "nodejs";
+
+const adminDb = () => createClient(
+  process.env.NEXT_PUBLIC_SUPABASE_URL!,
+  process.env.SUPABASE_SERVICE_ROLE_KEY!,
+  { auth: { persistSession: false } }
+);
+
+export async function POST(req: NextRequest) {
+  try {
+    const auth = req.headers.get("authorization");
+    const token = auth?.replace(/^Bearer\s+/i, "");
+
+    if (!token) {
+      return NextResponse.json({ error: "Login required" }, { status: 401 });
+    }
+
+    const db = adminDb();
+
+    const { data: { user }, error: authError } =
+      await db.auth.getUser(token);
+
+    if (authError || !user) {
+      return NextResponse.json({ error: "Invalid session" }, { status: 401 });
+    }
+
+    const body = await req.json();
+    const { phone, planId } = body;
+
+    const amounts: Record<string, number> = {
+      monthly: 100,
+      lifetime: 1000
+    };
+
+    const amount = amounts[planId];
+
+    if (!amount || !/^254[17]\d{8}$/.test(phone)) {
+      return NextResponse.json({
+        error: "Invalid plan or phone number. Use 2547XXXXXXXX."
+      }, { status: 400 });
+    }
+
+    const key = process.env.DARAJA_CONSUMER_KEY!;
+    const secret = process.env.DARAJA_CONSUMER_SECRET!;
+    const shortcode = process.env.DARAJA_SHORTCODE!;
+    const passkey = process.env.DARAJA_PASSKEY!;
+    const base = "https://sandbox.safaricom.co.ke";
+
+    if (!key || !secret || !shortcode || !passkey) {
+      throw new Error("Daraja configuration missing");
+    }
+
+    const credentials = Buffer.from(`${key}:${secret}`).toString("base64");
+
+    const authResponse = await fetch(
+      `${base}/oauth/v1/generate?grant_type=client_credentials`,
+      {
+        headers: { Authorization: `Basic ${credentials}` },
+        cache: "no-store"
+      }
+    );
+
+    const authData = await authResponse.json();
+
+    if (!authResponse.ok || !authData.access_token) {
+      throw new Error("Could not authenticate with Daraja");
+    }
+
+    const timestamp = new Date().toISOString()
+      .replace(/[-:TZ.]/g, "").slice(0, 14);
+
+    const password = Buffer.from(
+      `${shortcode}${passkey}${timestamp}`
+    ).toString("base64");
+
+    const callbackUrl = `${process.env.NEXT_PUBLIC_SITE_URL}/api/payments/callback`;
+
+    const stkResponse = await fetch(`${base}/mpesa/stkpush/v1/processrequest`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${authData.access_token}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        BusinessShortCode: shortcode,
+        Password: password,
+        Timestamp: timestamp,
+        TransactionType: "CustomerPayBillOnline",
+        Amount: amount,
+        PartyA: phone,
+        PartyB: shortcode,
+        PhoneNumber: phone,
+        CallBackURL: callbackUrl,
+        AccountReference: "SMARTMIND",
+        TransactionDesc: `Smart Mind ${planId} subscription`
+      }),
+      cache: "no-store"
+    });
+
+    const result = await stkResponse.json();
+
+    if (!stkResponse.ok || result.ResponseCode !== "0") {
+      throw new Error(result.errorMessage || result.ResponseDescription || "STK request failed");
+    }
+
+    const { error: saveError } = await db.from("payments").insert({
+      user_id: user.id,
+      plan_id: planId,
+      amount,
+      phone_number: phone,
+      checkout_request_id: result.CheckoutRequestID,
+      status: "pending"
+    });
+
+    if (saveError) {
+      throw new Error("Could not save payment record");
+    }
+
+    return NextResponse.json({
+      success: true,
+      message: "STK Push sent. Check your phone.",
+      checkoutRequestId: result.CheckoutRequestID
+    });
+
+  } catch (error) {
+    console.error("STK payment error:", error);
+
+    return NextResponse.json({
+      error: error instanceof Error ? error.message : "Payment failed"
+    }, { status: 500 });
+  }
+}
