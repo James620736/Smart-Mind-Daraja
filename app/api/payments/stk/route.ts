@@ -72,12 +72,15 @@ const base = "https://sandbox.safaricom.co.ke";
       }
     );
 
-    const authData = await authResponse.json();
+    const authText = await authResponse.text();
 
-    if (!authResponse.ok || !authData.access_token) {
-      throw new Error("Could not authenticate with Daraja");
-    }
+let authData;
 
+try {
+  authData = JSON.parse(authText);
+} catch {
+  throw new Error(`Daraja authentication returned invalid response. HTTP ${authResponse.status}`);
+}
     const timestamp = new Date().toISOString()
       .replace(/[-:TZ.]/g, "").slice(0, 14);
 
@@ -109,11 +112,15 @@ const base = "https://sandbox.safaricom.co.ke";
       cache: "no-store"
     });
 
-    const result = await stkResponse.json();
+    const stkText = await stkResponse.text();
 
-    if (!stkResponse.ok || result.ResponseCode !== "0") {
-      throw new Error(result.errorMessage || result.ResponseDescription || "STK request failed");
-    }
+let result;
+
+try {
+  result = JSON.parse(stkText);
+} catch {
+  throw new Error(`Daraja STK returned invalid response. HTTP ${stkResponse.status}`);
+}
 
     const { error: saveError } = await db.from("payments").insert({
       user_id: user.id,
