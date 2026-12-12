@@ -14,8 +14,8 @@ export default function Register() {
     setMessage("Creating account...");
 
     const { error } = await supabase.auth.signUp({
-      email,
-      password,
+    email: email.trim().toLowerCase(),
+    password,
       options: {
         data: { full_name: name }
       }
