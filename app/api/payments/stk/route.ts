@@ -44,14 +44,14 @@ export async function POST(req: NextRequest) {
       }, { status: 400 });
     }
 
-    const key = process.env.DARAJA_CONSUMER_KEY?.trim();
-const secret = process.env.DARAJA_CONSUMER_SECRET?.trim();
+    const key = process.env.MPESA_CONSUMER_KEY?.trim();
+const secret = process.env.MPESA_CONSUMER_SECRET?.trim();
 const shortcode = process.env.DARAJA_SHORTCODE?.trim();
 const passkey = process.env.DARAJA_PASSKEY?.trim();
 
 const missing = [
-  !key && "DARAJA_CONSUMER_KEY",
-  !secret && "DARAJA_CONSUMER_SECRET",
+  !key && "MPESAA_CONSUMER_KEY",
+  !secret && "MPESAA_CONSUMER_SECRET",
   !shortcode && "DARAJA_SHORTCODE",
   !passkey && "DARAJA_PASSKEY"
 ].filter(Boolean);
